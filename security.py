@@ -20,12 +20,15 @@ def validate_public_url(url, resolver=None):
     """Allow HTTP(S) URLs only when every resolved address is globally routable."""
     try:
         parsed = urlsplit(url)
-        if parsed.scheme.lower() not in {"http", "https"}:
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"}:
             raise UnsafeURLError("Only HTTP and HTTPS URLs are allowed.")
         if not parsed.hostname or parsed.username or parsed.password:
             raise UnsafeURLError("The URL must contain a hostname and no embedded credentials.")
-        if parsed.port not in (None, 80, 443):
-            raise UnsafeURLError("Only standard HTTP and HTTPS ports are allowed.")
+
+        expected_port = 80 if scheme == "http" else 443
+        if parsed.port is not None and parsed.port != expected_port:
+            raise UnsafeURLError("Only the standard port for the selected scheme is allowed.")
 
         hostname = parsed.hostname.rstrip(".").lower()
         if hostname == "localhost" or hostname.endswith(".localhost") or hostname.endswith(".local"):
@@ -36,7 +39,7 @@ def validate_public_url(url, resolver=None):
             addresses = [literal_ip]
         except ValueError:
             lookup = resolver or socket.getaddrinfo
-            records = lookup(hostname, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+            records = lookup(hostname, expected_port, type=socket.SOCK_STREAM)
             addresses = [ipaddress.ip_address(record[4][0]) for record in records]
 
         if not addresses:
@@ -44,7 +47,7 @@ def validate_public_url(url, resolver=None):
         if any(not address.is_global for address in addresses):
             raise UnsafeURLError("The URL resolves to a non-public network address.")
 
-        return urlunsplit((parsed.scheme.lower(), parsed.netloc, parsed.path or "/", parsed.query, ""))
+        return urlunsplit((scheme, parsed.netloc, parsed.path or "/", parsed.query, ""))
     except UnsafeURLError:
         raise
     except (ValueError, OSError, socket.gaierror) as exc:
