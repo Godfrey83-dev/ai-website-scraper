@@ -41,7 +41,6 @@ def validate_public_url(url, resolver=None):
 
         if not addresses:
             raise UnsafeURLError("The hostname did not resolve to an IP address.")
-
         if any(not address.is_global for address in addresses):
             raise UnsafeURLError("The URL resolves to a non-public network address.")
 
@@ -54,56 +53,62 @@ def validate_public_url(url, resolver=None):
 
 def fetch_public_html(url, session=None, max_bytes=MAX_RESPONSE_BYTES, max_redirects=MAX_REDIRECTS):
     """Fetch HTML with redirect-by-redirect URL checks and a strict response-size cap."""
-    client = session or requests.Session()
-    current_url = validate_public_url(url)
+    owns_session = session is None
+    client = session if session is not None else requests.Session()
 
-    for _ in range(max_redirects + 1):
-        response = client.get(
-            current_url,
-            headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
-            timeout=REQUEST_TIMEOUT,
-            allow_redirects=False,
-            stream=True,
-        )
+    try:
+        current_url = validate_public_url(url)
 
-        if response.status_code in REDIRECT_CODES:
-            location = response.headers.get("Location")
-            response.close()
-            if not location:
-                raise requests.RequestException("The server returned a redirect without a destination.")
-            current_url = validate_public_url(urljoin(current_url, location))
-            continue
+        for _ in range(max_redirects + 1):
+            response = client.get(
+                current_url,
+                headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
+                timeout=REQUEST_TIMEOUT,
+                allow_redirects=False,
+                stream=True,
+            )
 
-        response.raise_for_status()
-        content_type = response.headers.get("Content-Type", "").lower()
-        if content_type and not ("text/html" in content_type or "application/xhtml+xml" in content_type):
-            response.close()
-            raise requests.RequestException("The URL did not return an HTML document.")
-
-        declared_length = response.headers.get("Content-Length")
-        if declared_length:
-            try:
-                if int(declared_length) > max_bytes:
-                    response.close()
-                    raise requests.RequestException("The page exceeds the maximum allowed response size.")
-            except ValueError:
+            if response.status_code in REDIRECT_CODES:
+                location = response.headers.get("Location")
                 response.close()
-                raise requests.RequestException("The server returned an invalid content length.")
+                if not location:
+                    raise requests.RequestException("The server returned a redirect without a destination.")
+                current_url = validate_public_url(urljoin(current_url, location))
+                continue
 
-        chunks = []
-        total = 0
-        try:
-            for chunk in response.iter_content(chunk_size=65536):
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > max_bytes:
-                    raise requests.RequestException("The page exceeds the maximum allowed response size.")
-                chunks.append(chunk)
-        finally:
-            response.close()
+            response.raise_for_status()
+            content_type = response.headers.get("Content-Type", "").lower()
+            if content_type and not ("text/html" in content_type or "application/xhtml+xml" in content_type):
+                response.close()
+                raise requests.RequestException("The URL did not return an HTML document.")
 
-        encoding = response.encoding or "utf-8"
-        return b"".join(chunks).decode(encoding, errors="replace")
+            declared_length = response.headers.get("Content-Length")
+            if declared_length:
+                try:
+                    if int(declared_length) > max_bytes:
+                        response.close()
+                        raise requests.RequestException("The page exceeds the maximum allowed response size.")
+                except ValueError:
+                    response.close()
+                    raise requests.RequestException("The server returned an invalid content length.")
 
-    raise requests.TooManyRedirects("The page exceeded the redirect limit.")
+            chunks = []
+            total = 0
+            try:
+                for chunk in response.iter_content(chunk_size=65536):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise requests.RequestException("The page exceeds the maximum allowed response size.")
+                    chunks.append(chunk)
+            finally:
+                response.close()
+
+            encoding = response.encoding or "utf-8"
+            return b"".join(chunks).decode(encoding, errors="replace")
+
+        raise requests.TooManyRedirects("The page exceeded the redirect limit.")
+    finally:
+        if owns_session:
+            client.close()
