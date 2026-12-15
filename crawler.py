@@ -1,5 +1,6 @@
 from urllib.parse import urljoin, urlparse
 from collections import deque
+import time
 
 from bs4 import BeautifulSoup
 
@@ -17,6 +18,9 @@ BLOCKED_EXTENSIONS = (
 )
 
 MAX_CRAWL_PAGES = 50
+MAX_LINKS_PER_PAGE = 200
+MAX_QUEUED_URLS = 1000
+REQUEST_DELAY_SECONDS = 0.5
 
 
 def fetch_html(url):
@@ -83,9 +87,13 @@ def crawl_site(start_url, max_pages=20, fetch_function=None):
             html = fetch_function(url) if fetch_function else fetch_html(url)
             pages.append((url, html))
 
-            for link in get_links(url, html):
-                if link not in visited and link not in queue:
+            discovered = get_links(url, html)
+            for link in list(discovered)[:MAX_LINKS_PER_PAGE]:
+                if link not in visited and link not in queue and len(queue) < MAX_QUEUED_URLS:
                     queue.append(link)
+
+            if queue and len(pages) < page_limit:
+                time.sleep(REQUEST_DELAY_SECONDS)
         except Exception as exc:
             print(f"Failed to retrieve {url}: {exc}")
 
