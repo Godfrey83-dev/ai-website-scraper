@@ -112,7 +112,7 @@ def test_dynamic_fetch_aborts_unsafe_browser_requests(monkeypatch):
 
     def validate(url):
         if "127.0.0.1" in url:
-            raise dynamic_fetch.ValueError("Blocked test destination")
+            raise ValueError("Blocked test destination")
         return url
 
     monkeypatch.setattr(dynamic_fetch, "validate_public_url", validate)
