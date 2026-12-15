@@ -11,7 +11,7 @@ st.title("AI Website Scraper")
 st.write("Scrape static or dynamic websites and download structured data.")
 
 website_url = st.text_input("Website URL", placeholder="https://example.com")
-max_pages = st.slider("Maximum pages to scrape", min_value=1, max_value=100, value=10)
+max_pages = st.slider("Maximum pages to scrape", min_value=1, max_value=50, value=10)
 
 st.subheader("Scraping options")
 use_dynamic = st.checkbox("Use dynamic scraping for JavaScript-heavy websites", value=False)
