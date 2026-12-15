@@ -1,10 +1,11 @@
-import ipaddress
-from unittest.mock import Mock
-
 import pytest
 import requests
 
 from security import UnsafeURLError, fetch_public_html, validate_public_url
+
+
+def public_dns(host, port, type):
+    return [(None, None, None, None, ("93.184.216.34", port))]
 
 
 def test_rejects_non_http_scheme():
@@ -31,55 +32,61 @@ def test_rejects_hostname_with_private_dns_answer():
 
 
 def test_accepts_public_dns_answer():
-    def public_resolver(host, port, type):
-        return [(None, None, None, None, ("93.184.216.34", port))]
-
-    assert validate_public_url("https://example.test", resolver=public_resolver) == "https://example.test/"
+    assert validate_public_url("https://example.test", resolver=public_dns) == "https://example.test/"
 
 
-def test_redirect_to_private_address_is_blocked():
-    response = Mock()
-    response.status_code = 302
-    response.headers = {"Location": "http://127.0.0.1/admin"}
-    response.close = Mock()
-    client = Mock()
-    client.get.return_value = response
+def test_redirect_to_private_address_is_blocked(monkeypatch):
+    monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+    class RedirectResponse:
+        status_code = 302
+        headers = {"Location": "http://127.0.0.1/admin"}
 
-    def public_resolver(host, port, type):
-        return [(None, None, None, None, ("93.184.216.34", port))]
+        def close(self):
+            pass
 
+    class Client:
+        calls = 0
+
+        def get(self, *args, **kwargs):
+            self.calls += 1
+            return RedirectResponse()
+
+    client = Client()
     with pytest.raises(UnsafeURLError):
         fetch_public_html("https://example.test", session=client)
-    client.get.assert_called_once()
+    assert client.calls == 1
 
 
-def test_response_size_limit_is_enforced():
-    response = Mock()
-    response.status_code = 200
-    response.headers = {"Content-Type": "text/html", "Content-Length": "20"}
-    response.close = Mock()
-    client = Mock()
-    client.get.return_value = response
+def test_response_size_limit_is_enforced(monkeypatch):
+    monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+    class LargeResponse:
+        status_code = 200
+        headers = {"Content-Type": "text/html", "Content-Length": "20"}
+        encoding = "utf-8"
+
+        def close(self):
+            pass
+
+    class Client:
+        def get(self, *args, **kwargs):
+            return LargeResponse()
 
     with pytest.raises(requests.RequestException):
-        fetch_public_html(
-            "https://example.test",
-            session=client,
-            max_bytes=10
-        )
+        fetch_public_html("https://example.test", session=Client(), max_bytes=10)
 
 
-def test_redirect_limit_is_enforced():
-    response = Mock()
-    response.status_code = 302
-    response.headers = {"Location": "/next"}
-    response.close = Mock()
-    client = Mock()
-    client.get.return_value = response
+def test_redirect_limit_is_enforced(monkeypatch):
+    monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+    class RedirectResponse:
+        status_code = 302
+        headers = {"Location": "/next"}
+
+        def close(self):
+            pass
+
+    class Client:
+        def get(self, *args, **kwargs):
+            return RedirectResponse()
 
     with pytest.raises(requests.TooManyRedirects):
-        fetch_public_html(
-            "https://example.test",
-            session=client,
-            max_redirects=0
-        )
+        fetch_public_html("https://example.test", session=Client(), max_redirects=0)
