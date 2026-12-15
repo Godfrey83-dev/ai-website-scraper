@@ -1,61 +1,63 @@
-import requests
 from playwright.sync_api import sync_playwright
 
-DEFAULT_HEADERS = {
-    "User-Agent": "Mozilla/5.0"
-}
+from security import USER_AGENT, validate_public_url, fetch_public_html
+
+
+BROWSER_USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/124.0.0.0 Safari/537.36"
+)
+
 
 def fetch_static_html(url):
-    response = requests.get(url, headers=DEFAULT_HEADERS, timeout=20)
-    response.raise_for_status()
-    return response.text
+    return fetch_public_html(url)
+
 
 def fetch_dynamic_html(url, wait_ms=3000):
-    with sync_playwright() as p:
-        browser = p.chromium.launch(
+    start_url = validate_public_url(url)
+    safe_wait = max(1000, min(int(wait_ms), 10000))
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(
             headless=True,
-            args=[
-                "--disable-blink-features=AutomationControlled",
-                "--no-sandbox",
-                "--disable-dev-shm-usage"
-            ]
+            args=["--no-sandbox", "--disable-dev-shm-usage"]
         )
-
-        page = browser.new_page(
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
-        )
-
-        page.goto(url, wait_until="domcontentloaded", timeout=60000)
-        page.wait_for_timeout(wait_ms)
-
         try:
-            page.wait_for_load_state("networkidle", timeout=10000)
-        except Exception:
-            pass
+            context = browser.new_context(user_agent=BROWSER_USER_AGENT)
+            page = context.new_page()
 
-        html = page.content()
-        browser.close()
-        return html
+            def guard_request(route):
+                try:
+                    validate_public_url(route.request.url)
+                    route.continue_()
+                except ValueError:
+                    route.abort()
+
+            page.route("**/*", guard_request)
+            page.set_default_navigation_timeout(30000)
+            page.goto(start_url, wait_until="domcontentloaded")
+            page.wait_for_timeout(safe_wait)
+
+            try:
+                page.wait_for_load_state("networkidle", timeout=5000)
+            except Exception:
+                pass
+
+            return page.content()
+        finally:
+            browser.close()
+
 
 def smart_fetch(url, use_dynamic=False, wait_ms=3000):
-    """
-    If use_dynamic is False:
-        use normal requests only
-
-    If use_dynamic is True:
-        try static first, then fall back to Playwright if page looks too thin
-    """
+    safe_url = validate_public_url(url)
     if not use_dynamic:
-        return fetch_static_html(url)
+        return fetch_static_html(safe_url)
 
     try:
-        html = fetch_static_html(url)
-
-        # If page is too small or looks suspiciously empty, fall back to browser rendering
+        html = fetch_static_html(safe_url)
         if len(html.strip()) < 2000:
-            return fetch_dynamic_html(url, wait_ms=wait_ms)
-
+            return fetch_dynamic_html(safe_url, wait_ms=wait_ms)
         return html
-
     except Exception:
-        return fetch_dynamic_html(url, wait_ms=wait_ms)
+        return fetch_dynamic_html(safe_url, wait_ms=wait_ms)
