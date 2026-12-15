@@ -13,6 +13,15 @@ def test_rejects_non_http_scheme():
         validate_public_url("file:///etc/passwd")
 
 
+@pytest.mark.parametrize("url", [
+    "http://example.test:443/",
+    "https://example.test:80/",
+])
+def test_rejects_port_mismatched_with_scheme(url):
+    with pytest.raises(UnsafeURLError):
+        validate_public_url(url, resolver=public_dns)
+
+
 def test_rejects_localhost():
     with pytest.raises(UnsafeURLError):
         validate_public_url("http://localhost/admin")
@@ -37,6 +46,7 @@ def test_accepts_public_dns_answer():
 
 def test_redirect_to_private_address_is_blocked(monkeypatch):
     monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+
     class RedirectResponse:
         status_code = 302
         headers = {"Location": "http://127.0.0.1/admin"}
@@ -59,6 +69,7 @@ def test_redirect_to_private_address_is_blocked(monkeypatch):
 
 def test_response_size_limit_is_enforced(monkeypatch):
     monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+
     class LargeResponse:
         status_code = 200
         headers = {"Content-Type": "text/html", "Content-Length": "20"}
@@ -80,6 +91,7 @@ def test_response_size_limit_is_enforced(monkeypatch):
 
 def test_redirect_limit_is_enforced(monkeypatch):
     monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+
     class RedirectResponse:
         status_code = 302
         headers = {"Location": "/next"}
