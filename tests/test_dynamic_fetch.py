@@ -129,3 +129,44 @@ def test_dynamic_fetch_aborts_unsafe_browser_requests(monkeypatch):
     assert unsafe_route.aborted is True
     assert unsafe_route.continued is False
     assert browser.closed is True
+
+
+def test_dynamic_fetch_renders_controlled_javascript_page(monkeypatch):
+    import os
+    import threading
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    import pytest
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        if not os.path.exists(playwright.chromium.executable_path):
+            pytest.skip("Chromium is not installed; run playwright install chromium")
+
+    fixture_dir = Path(__file__).parent / "fixtures" / "js_site"
+    handler = partial(SimpleHTTPRequestHandler, directory=str(fixture_dir))
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    origin = f"http://127.0.0.1:{server.server_port}"
+
+    def allow_only_local_fixture(url):
+        parsed = urlsplit(url)
+        if parsed.scheme == "http" and parsed.hostname == "127.0.0.1" and parsed.port == server.server_port:
+            return url
+        raise ValueError("The browser test may only access its local fixture server")
+
+    monkeypatch.setattr(dynamic_fetch, "validate_public_url", allow_only_local_fixture)
+
+    try:
+        html = dynamic_fetch.fetch_dynamic_html(f"{origin}/index.html", wait_ms=1000)
+        assert "JavaScript rendered successfully" in html
+        assert "Controlled JavaScript Test Page" in html
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
