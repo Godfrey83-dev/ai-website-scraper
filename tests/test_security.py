@@ -67,6 +67,9 @@ def test_response_size_limit_is_enforced(monkeypatch):
         def close(self):
             pass
 
+        def raise_for_status(self):
+            pass
+
     class Client:
         def get(self, *args, **kwargs):
             return LargeResponse()
