@@ -46,7 +46,7 @@ pytest -q
 
 Use this application only on websites you own or are authorised to inspect, and respect the site's terms and applicable crawling rules.
 
-This repository is an evolving project, not a hardened public crawling service. Before using it with untrusted URLs or in a production environment, add and verify controls for private and local network destinations, DNS resolution and redirects, request and response size limits, crawl rate limits, URL normalisation, and browser network access. Do not expose it as an unrestricted public URL-fetching service.
+The application now rejects non-HTTP(S) URLs, embedded credentials, non-standard ports, localhost and non-public IP destinations; checks redirect destinations; caps HTML response sizes; limits crawl size; and applies URL checks to browser requests. These controls are useful safeguards, but DNS is validated before the HTTP or browser connection rather than pinned to the validated IP address. DNS rebinding and browser/network-layer edge cases therefore remain possible. Run the application in a restricted environment with outbound network controls, and do not expose it as an unrestricted public URL-fetching service. Rate limiting and additional operational controls should be added before production use.
 
 Extracted website content is untrusted input. Review exported data before opening it in spreadsheet software or using it in another system. CSV output prefixes formula-like text values to reduce spreadsheet formula-injection risk.
 
