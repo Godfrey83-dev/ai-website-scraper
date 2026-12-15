@@ -11,7 +11,7 @@ def _safe_csv_cell(value):
         return value
 
     candidate = value.lstrip(" \t\r\n")
-    if candidate.startswith(FORMULA_PREFIXES) or candidate.startswith(("\t", "\r")):
+    if candidate.startswith(FORMULA_PREFIXES):
         return "'" + value
 
     return value
@@ -47,14 +47,14 @@ def to_csv_bytes(data):
 def to_markdown(data):
     parts = []
     for page in data:
-        parts.append(f"## {page['url']}\\n")
-        parts.append(f"**Title:** {page['title']}\\n")
-        parts.append(f"**Meta Description:** {page['meta_description']}\\n")
-        parts.append(f"**H1:** {', '.join(page['h1'])}\\n")
-        parts.append(f"**H2:** {', '.join(page['h2'])}\\n")
-        parts.append(f"**Emails:** {', '.join(page['emails'])}\\n")
-        parts.append(f"**Phones:** {', '.join(page['phones'])}\\n")
-        parts.append("### Text\\n")
+        parts.append(f"## {page['url']}\n")
+        parts.append(f"**Title:** {page['title']}\n")
+        parts.append(f"**Meta Description:** {page['meta_description']}\n")
+        parts.append(f"**H1:** {', '.join(page['h1'])}\n")
+        parts.append(f"**H2:** {', '.join(page['h2'])}\n")
+        parts.append(f"**Emails:** {', '.join(page['emails'])}\n")
+        parts.append(f"**Phones:** {', '.join(page['phones'])}\n")
+        parts.append("### Text\n")
         parts.append(page["text"])
-        parts.append("\\n---\\n")
-    return "\\n".join(parts)
+        parts.append("\n---\n")
+    return "\n".join(parts)
