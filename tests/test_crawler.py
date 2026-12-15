@@ -42,10 +42,21 @@ def test_crawl_site_clamps_page_limit(monkeypatch):
     monkeypatch.setattr(crawler, "MAX_CRAWL_PAGES", 2)
     monkeypatch.setattr(crawler.time, "sleep", lambda *_args: None)
 
+    def fake_fetch(url):
+        if url == "https://example.test":
+            return '<a href="/next">Next</a>'
+        if url == "https://example.test/next":
+            return '<a href="/last">Last</a>'
+        return "<p>Last page</p>"
+
     result = crawler.crawl_site(
         "https://example.test",
         max_pages=100,
-        fetch_function=lambda _url: "<html><body>No links</body></html>",
+        fetch_function=fake_fetch,
     )
 
-    assert len(result) == 1
+    assert len(result) == 2
+    assert [url for url, _html in result] == [
+        "https://example.test",
+        "https://example.test/next",
+    ]
