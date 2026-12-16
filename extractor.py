@@ -5,9 +5,10 @@ import re
 
 EMAIL_RE = r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"
 
-UK_PHONE_PATTERNS = [
-    r"\+44\s?\d{2,4}\s?\d{3,4}\s?\d{3,4}",
-    r"\(?0\d{2,4}\)?\s?\d{3,4}\s?\d{3,4}",
+PHONE_PATTERNS = [
+    r"(?<!\w)(?:\+?234|0)\s?\(?\d{3,4}\)?[\s().-]*\d{3}[\s.-]*\d{4}(?!\w)",
+    r"(?<!\w)\+\d{1,3}[\s().-]*\(?\d{2,4}\)?[\s().-]*\d{3,4}[\s.-]*\d{3,4}(?!\w)",
+    r"(?<!\w)\(?0\d{2,4}\)?[\s().-]*\d{3,4}[\s.-]*\d{3,4}(?!\w)",
 ]
 
 BAD_PHONE_SNIPPETS = [
@@ -114,29 +115,51 @@ def get_meta_content(soup, name=None, property_name=None):
 
 def extract_phone_numbers(text):
     matches = []
-
-    for pattern in UK_PHONE_PATTERNS:
-        found = re.findall(pattern, text)
-        matches.extend(found)
-
+    for pattern in PHONE_PATTERNS:
+        matches.extend(re.findall(pattern, text))
     cleaned = []
     seen = set()
-
     for phone in matches:
-        phone_clean = " ".join(phone.split()).strip()
+        phone_clean = re.sub(r"\s+", " ", phone).strip(" .-")
         digits_only = re.sub(r"\D", "", phone_clean)
-
-        if len(digits_only) < 10 or len(digits_only) > 13:
+        if not 10 <= len(digits_only) <= 15:
             continue
-
         if any(bad in phone_clean for bad in BAD_PHONE_SNIPPETS):
             continue
-
         if phone_clean not in seen:
             seen.add(phone_clean)
             cleaned.append(phone_clean)
-
     return cleaned
+
+
+def extract_structured_contacts(soup):
+    """Read contact details exposed through Schema.org JSON-LD."""
+    import json
+    emails, phones = set(), set()
+
+    def visit(value):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                key_lower = key.lower()
+                if key_lower in {"email", "emailaddress"} and isinstance(item, str):
+                    emails.update(re.findall(EMAIL_RE, item))
+                elif key_lower in {"telephone", "phone", "faxnumber"} and isinstance(item, str):
+                    phones.update(extract_phone_numbers(item))
+                else:
+                    visit(item)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+
+    for script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        source = script.string or script.get_text()
+        if not source.strip():
+            continue
+        try:
+            visit(json.loads(source))
+        except (json.JSONDecodeError, TypeError):
+            continue
+    return sorted(emails), sorted(phones)
 
 def clean_text_output(html):
     extracted = trafilatura.extract(
@@ -292,8 +315,17 @@ def extract_data(url, html):
     raw_text = soup.get_text("\n", strip=True)
     clean_text = clean_text_output(html)
 
-    emails = sorted(set(re.findall(EMAIL_RE, raw_text)))
-    phones = extract_phone_numbers(raw_text)
+    structured_emails, structured_phones = extract_structured_contacts(soup)
+    emails = set(re.findall(EMAIL_RE, raw_text)) | set(structured_emails)
+    phones = set(extract_phone_numbers(raw_text)) | set(structured_phones)
+    for anchor in soup.find_all("a", href=True):
+        href = anchor["href"].strip()
+        if href.lower().startswith("mailto:"):
+            emails.update(re.findall(EMAIL_RE, href[7:].split("?")[0]))
+        elif href.lower().startswith("tel:"):
+            phones.update(extract_phone_numbers(href[4:].split("?")[0]))
+    emails = sorted(emails)
+    phones = sorted(phones)
 
     links = extract_links(soup, url)
     images = extract_images(soup, url)
@@ -311,6 +343,7 @@ def extract_data(url, html):
         "emails": emails,
         "phones": phones,
         "text": clean_text[:10000],
+        "text_truncated": len(clean_text) > 10000,
         "links": links[:200],
         "images": images[:50]
     }
