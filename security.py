@@ -108,8 +108,27 @@ def fetch_public_html(url, session=None, max_bytes=MAX_RESPONSE_BYTES, max_redir
             finally:
                 response.close()
 
-            encoding = response.encoding or "utf-8"
-            return b"".join(chunks).decode(encoding, errors="replace")
+            payload = b"".join(chunks)
+            content_type_header = response.headers.get("Content-Type", "")
+            declared_charset = None
+            for part in content_type_header.split(";")[1:]:
+                key, separator, value = part.strip().partition("=")
+                if separator and key.strip().lower() == "charset":
+                    declared_charset = value.strip().strip('"\\'')
+                    break
+            if declared_charset:
+                encoding = declared_charset
+            else:
+                try:
+                    from charset_normalizer import from_bytes
+                    best = from_bytes(payload).best()
+                    encoding = best.encoding if best else "utf-8"
+                except (ImportError, LookupError, ValueError):
+                    encoding = "utf-8"
+            try:
+                return payload.decode(encoding or "utf-8", errors="replace")
+            except LookupError:
+                return payload.decode("utf-8", errors="replace")
 
         raise requests.TooManyRedirects("The page exceeded the redirect limit.")
     finally:
