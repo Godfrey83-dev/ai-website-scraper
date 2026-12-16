@@ -8,6 +8,9 @@ A Streamlit application for crawling a website and extracting structured page in
 - Retrieve standard HTML with Requests.
 - Optionally use Playwright to render JavaScript-heavy pages.
 - Extract page titles, metadata, headings, readable text, email addresses, phone numbers, links and images.
+- Detect incomplete static page shells and use the browser-rendering path when dynamic scraping is enabled.
+- Read contact details from page text, `mailto:` / `tel:` links and Schema.org JSON-LD where available.
+- Report when extracted page text exceeds the current 10,000-character output limit.
 - Preview extracted content and export results.
 
 ## Project structure
