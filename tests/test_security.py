@@ -105,3 +105,28 @@ def test_redirect_limit_is_enforced(monkeypatch):
 
     with pytest.raises(requests.TooManyRedirects):
         fetch_public_html("https://example.test", session=Client(), max_redirects=0)
+
+
+def test_decodes_utf8_when_server_does_not_declare_charset(monkeypatch):
+    monkeypatch.setattr("security.socket.getaddrinfo", public_dns)
+
+    class Utf8Response:
+        status_code = 200
+        headers = {"Content-Type": "text/html"}
+        encoding = "ISO-8859-1"
+
+        def close(self):
+            pass
+
+        def raise_for_status(self):
+            pass
+
+        def iter_content(self, chunk_size):
+            yield "Café – fragrance".encode("utf-8")
+
+    class Client:
+        def get(self, *args, **kwargs):
+            return Utf8Response()
+
+    result = fetch_public_html("https://example.test", session=Client())
+    assert "Café – fragrance" in result
