@@ -114,7 +114,7 @@ def fetch_public_html(url, session=None, max_bytes=MAX_RESPONSE_BYTES, max_redir
             for part in content_type_header.split(";")[1:]:
                 key, separator, value = part.strip().partition("=")
                 if separator and key.strip().lower() == "charset":
-                    declared_charset = value.strip().strip('"\\'')
+                    declared_charset = value.strip().strip("\"'")
                     break
             if declared_charset:
                 encoding = declared_charset
