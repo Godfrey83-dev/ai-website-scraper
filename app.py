@@ -82,6 +82,7 @@ if start_scrape:
                         st.write("**H2:**", page.get("h2", []))
                         st.write("**Emails:**", page.get("emails", []))
                         st.write("**Phones:**", page.get("phones", []))
+                        st.write("**Text truncated at 10,000 characters:**", page.get("text_truncated", False))
                         st.write("**Links found:**", len(page.get("links", [])))
                         st.write("**Images found:**", len(page.get("images", [])))
                         st.text_area(
