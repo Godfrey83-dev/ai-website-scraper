@@ -1,4 +1,5 @@
 from playwright.sync_api import sync_playwright
+from bs4 import BeautifulSoup
 
 from security import USER_AGENT, validate_public_url, fetch_public_html
 
@@ -49,15 +50,35 @@ def fetch_dynamic_html(url, wait_ms=3000):
             browser.close()
 
 
+def has_useful_static_content(html):
+    """Check whether a static response contains useful page content."""
+    soup = BeautifulSoup(html, "lxml")
+    for node in soup(["script", "style", "noscript", "svg"]):
+        node.decompose()
+    visible_text = " ".join(soup.stripped_strings).lower()
+    blocked_messages = (
+        "javascript seems to be disabled",
+        "please enable javascript",
+        "enable javascript to continue",
+        "you need to enable javascript",
+        "this site requires javascript",
+    )
+    if not visible_text or any(message in visible_text for message in blocked_messages):
+        return False
+    main = soup.find(["main", "article"]) or soup.body or soup
+    main_text = " ".join(main.stripped_strings)
+    meaningful_nodes = main.find_all(["h1", "h2", "h3", "p", "li", "article", "section"])
+    return len(main_text) >= 250 and (len(meaningful_nodes) >= 2 or len(main_text) >= 700)
+
+
 def smart_fetch(url, use_dynamic=False, wait_ms=3000):
     safe_url = validate_public_url(url)
     if not use_dynamic:
         return fetch_static_html(safe_url)
-
     try:
         html = fetch_static_html(safe_url)
-        if len(html.strip()) < 2000:
-            return fetch_dynamic_html(safe_url, wait_ms=wait_ms)
-        return html
+        if has_useful_static_content(html):
+            return html
     except Exception:
-        return fetch_dynamic_html(safe_url, wait_ms=wait_ms)
+        pass
+    return fetch_dynamic_html(safe_url, wait_ms=wait_ms)
