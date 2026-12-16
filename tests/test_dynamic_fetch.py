@@ -170,3 +170,15 @@ def test_dynamic_fetch_renders_controlled_javascript_page(monkeypatch):
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_static_content_quality_detects_incomplete_shells():
+    assert dynamic_fetch.has_useful_static_content(
+        "<html><body><main><h1>Category</h1><p>Products and descriptions.</p></main></body></html>"
+    ) is False
+    full_page = (
+        "<html><body><main><h1>Category</h1><p>" +
+        ("Product description. " * 30) +
+        "</p><ul><li>Product A</li><li>Product B</li></ul></main></body></html>"
+    )
+    assert dynamic_fetch.has_useful_static_content(full_page) is True
