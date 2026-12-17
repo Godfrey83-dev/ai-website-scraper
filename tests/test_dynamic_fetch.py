@@ -196,3 +196,51 @@ def test_static_content_quality_detects_javascript_warning_inside_noscript():
         + "</body></html>"
     )
     assert dynamic_fetch.has_useful_static_content(html) is False
+
+
+
+def test_smart_fetch_records_dynamic_fallback_and_result(monkeypatch):
+    diagnostics = {}
+    static_html = (
+        "<html><body><noscript>JavaScript seems to be disabled in your browser.</noscript>"
+        "<main><h1>Brand</h1></main></body></html>"
+    )
+    rendered_html = "<html><body><main><h1>Brand</h1>" + ("Product " * 100) + "</main></body></html>"
+    monkeypatch.setattr(dynamic_fetch, "validate_public_url", lambda url: url)
+    monkeypatch.setattr(dynamic_fetch, "fetch_static_html", lambda _url: static_html)
+    monkeypatch.setattr(dynamic_fetch, "fetch_dynamic_html", lambda _url, wait_ms: rendered_html)
+
+    result = dynamic_fetch.smart_fetch(
+        "https://example.test/brand",
+        use_dynamic=True,
+        diagnostics=diagnostics,
+    )
+
+    assert result == rendered_html
+    details = diagnostics["https://example.test/brand"]
+    assert details["fetch_method"] == "playwright"
+    assert "JavaScript warning" in details["fallback_reason"]
+    assert details["dynamic_content_usable"] is True
+    assert details["fetch_error"] == ""
+
+
+def test_smart_fetch_records_when_browser_response_is_still_incomplete(monkeypatch):
+    diagnostics = {}
+    static_html = (
+        "<html><body><noscript>JavaScript seems to be disabled in your browser.</noscript>"
+        "<main><h1>Brand</h1></main></body></html>"
+    )
+    monkeypatch.setattr(dynamic_fetch, "validate_public_url", lambda url: url)
+    monkeypatch.setattr(dynamic_fetch, "fetch_static_html", lambda _url: static_html)
+    monkeypatch.setattr(dynamic_fetch, "fetch_dynamic_html", lambda _url, wait_ms: static_html)
+
+    dynamic_fetch.smart_fetch(
+        "https://example.test/brand",
+        use_dynamic=True,
+        diagnostics=diagnostics,
+    )
+
+    details = diagnostics["https://example.test/brand"]
+    assert details["fetch_method"] == "playwright"
+    assert details["dynamic_content_usable"] is False
+    assert "Browser response still appears incomplete." in details["fallback_reason"]
