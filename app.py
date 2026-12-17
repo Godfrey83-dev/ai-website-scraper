@@ -11,7 +11,7 @@ st.title("AI Website Scraper")
 st.write("Scrape static or dynamic websites and download structured data.")
 
 website_url = st.text_input("Website URL", placeholder="https://example.com")
-max_pages = st.slider("Maximum pages to scrape", min_value=1, max_value=100, value=10)
+max_pages = st.slider("Maximum pages to scrape", min_value=1, max_value=50, value=10)
 
 st.subheader("Scraping options")
 use_dynamic = st.checkbox("Use dynamic scraping for JavaScript-heavy websites", value=False)
@@ -24,6 +24,7 @@ if start_scrape:
         st.error("Please enter a website URL.")
     else:
         try:
+            fetch_diagnostics = {}
             with st.spinner("Scraping website..."):
                 pages = crawl_site(
                     website_url.strip(),
@@ -31,7 +32,8 @@ if start_scrape:
                     fetch_function=lambda url: smart_fetch(
                         url,
                         use_dynamic=use_dynamic,
-                        wait_ms=wait_ms
+                        wait_ms=wait_ms,
+                        diagnostics=fetch_diagnostics
                     )
                 )
 
@@ -45,6 +47,7 @@ if start_scrape:
                 for i, (url, html) in enumerate(pages):
                     try:
                         data = extract_data(url, html)
+                        data.update(fetch_diagnostics.get(url, {}))
                         results.append(data)
                     except Exception as e:
                         results.append({
@@ -82,6 +85,12 @@ if start_scrape:
                         st.write("**H2:**", page.get("h2", []))
                         st.write("**Emails:**", page.get("emails", []))
                         st.write("**Phones:**", page.get("phones", []))
+                        st.write("**Fetch method:**", page.get("fetch_method", "unknown"))
+                        st.write("**Fallback reason:**", page.get("fallback_reason", ""))
+                        st.write("**Dynamic content check passed:**", page.get("dynamic_content_usable", "Not applicable"))
+                        if page.get("fetch_error"):
+                            st.warning(page["fetch_error"])
+                        st.write("**Text truncated at 10,000 characters:**", page.get("text_truncated", False))
                         st.write("**Links found:**", len(page.get("links", [])))
                         st.write("**Images found:**", len(page.get("images", [])))
                         st.text_area(
