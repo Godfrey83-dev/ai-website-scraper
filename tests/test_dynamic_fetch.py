@@ -182,3 +182,17 @@ def test_static_content_quality_detects_incomplete_shells():
         "</p><ul><li>Product A</li><li>Product B</li></ul></main></body></html>"
     )
     assert dynamic_fetch.has_useful_static_content(full_page) is True
+
+
+
+def test_static_content_quality_detects_javascript_warning_inside_noscript():
+    long_navigation = "<nav>" + ("Category link " * 100) + "</nav>"
+    html = (
+        "<html><body>"
+        "<noscript>JavaScript seems to be disabled in your browser. "
+        "For the best experience, turn on Javascript.</noscript>"
+        + long_navigation
+        + "<main><h1>All Scents</h1><p>New customer? Start Here.</p></main>"
+        + "</body></html>"
+    )
+    assert dynamic_fetch.has_useful_static_content(html) is False
