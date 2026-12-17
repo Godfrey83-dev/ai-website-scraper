@@ -74,14 +74,45 @@ def has_useful_static_content(html):
     return len(main_text) >= 250 and (len(meaningful_nodes) >= 2 or len(main_text) >= 700)
 
 
-def smart_fetch(url, use_dynamic=False, wait_ms=3000):
+def smart_fetch(url, use_dynamic=False, wait_ms=3000, diagnostics=None):
+    """Fetch a page and optionally record which path was used and its result."""
     safe_url = validate_public_url(url)
+    details = {
+        "fetch_method": "static",
+        "fallback_reason": "",
+        "dynamic_content_usable": None,
+        "fetch_error": "",
+    }
+
     if not use_dynamic:
-        return fetch_static_html(safe_url)
+        html = fetch_static_html(safe_url)
+        if diagnostics is not None:
+            diagnostics[safe_url] = details
+        return html
+
     try:
         html = fetch_static_html(safe_url)
         if has_useful_static_content(html):
+            details["fallback_reason"] = "Static response passed the content check."
+            if diagnostics is not None:
+                diagnostics[safe_url] = details
             return html
-    except Exception:
-        pass
-    return fetch_dynamic_html(safe_url, wait_ms=wait_ms)
+        details["fallback_reason"] = "Static response appeared incomplete or contained a JavaScript warning."
+    except Exception as exc:
+        details["fallback_reason"] = "Static request failed; browser fallback was attempted."
+        details["fetch_error"] = f"Static fetch: {type(exc).__name__}: {exc}"
+
+    details["fetch_method"] = "playwright"
+    try:
+        html = fetch_dynamic_html(safe_url, wait_ms=wait_ms)
+        details["dynamic_content_usable"] = has_useful_static_content(html)
+        if not details["dynamic_content_usable"]:
+            details["fallback_reason"] += " Browser response still appears incomplete."
+        if diagnostics is not None:
+            diagnostics[safe_url] = details
+        return html
+    except Exception as exc:
+        details["fetch_error"] = f"Browser fetch: {type(exc).__name__}: {exc}"
+        if diagnostics is not None:
+            diagnostics[safe_url] = details
+        raise
