@@ -53,9 +53,9 @@ def fetch_dynamic_html(url, wait_ms=3000):
 def has_useful_static_content(html):
     """Check whether a static response contains useful page content."""
     soup = BeautifulSoup(html, "lxml")
-    for node in soup(["script", "style", "noscript", "svg"]):
-        node.decompose()
-    visible_text = " ".join(soup.stripped_strings).lower()
+    # A <noscript> warning is evidence that the static response is not usable.
+    # Inspect it before removing non-content elements from the page.
+    raw_visible_text = " ".join(soup.stripped_strings).lower()
     blocked_messages = (
         "javascript seems to be disabled",
         "please enable javascript",
@@ -63,8 +63,11 @@ def has_useful_static_content(html):
         "you need to enable javascript",
         "this site requires javascript",
     )
-    if not visible_text or any(message in visible_text for message in blocked_messages):
+    if not raw_visible_text or any(message in raw_visible_text for message in blocked_messages):
         return False
+
+    for node in soup(["script", "style", "noscript", "svg"]):
+        node.decompose()
     main = soup.find(["main", "article"]) or soup.body or soup
     main_text = " ".join(main.stripped_strings)
     meaningful_nodes = main.find_all(["h1", "h2", "h3", "p", "li", "article", "section"])
